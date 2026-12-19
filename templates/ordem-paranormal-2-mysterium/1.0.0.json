@@ -1756,6 +1756,190 @@
       "key": "historia",
       "label": "História",
       "type": "longtext"
+    },
+    {
+      "id": "tema",
+      "key": "tema",
+      "label": "Tema visual",
+      "type": "select",
+      "options": [
+        {
+          "value": "hemogeia",
+          "label": "Hemogeia (vermelho)"
+        },
+        {
+          "value": "talasso",
+          "label": "Talasso (azul)"
+        },
+        {
+          "value": "entropia",
+          "label": "Entropia (roxo)"
+        },
+        {
+          "value": "abscondito",
+          "label": "Abscôndito (dourado)"
+        },
+        {
+          "value": "cataclise",
+          "label": "Catáclise (rosa)"
+        },
+        {
+          "value": "vetor",
+          "label": "Vetor (verde)"
+        },
+        {
+          "value": "parallax",
+          "label": "Parallax (musgo)"
+        },
+        {
+          "value": "higan",
+          "label": "Higan (nipônico)"
+        },
+        {
+          "value": "vigilia",
+          "label": "Espectral"
+        },
+        {
+          "value": "abismo",
+          "label": "Abismo (Cthulhu)"
+        },
+        {
+          "value": "arquivox",
+          "label": "Arquivo X"
+        },
+        {
+          "value": "executor",
+          "label": "Executor (vermelho)"
+        },
+        {
+          "value": "analista",
+          "label": "Analista (azul)"
+        },
+        {
+          "value": "vigilante",
+          "label": "Vigilante (verde)"
+        },
+        {
+          "value": "classico",
+          "label": "Clássico (sépia)"
+        },
+        {
+          "value": "noir",
+          "label": "Noir (cinza)"
+        }
+      ],
+      "default": "hemogeia"
+    },
+    {
+      "id": "cor_tema",
+      "key": "cor_tema",
+      "label": "Cor personalizada",
+      "description": "Hex opcional (ex.: #d10f1f). Deixe em branco para usar a cor do tema.",
+      "type": "text"
+    },
+    {
+      "id": "estilo_faixa",
+      "key": "estilo_faixa",
+      "label": "Estilo das faixas",
+      "type": "select",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automático (do tema)"
+        },
+        {
+          "value": "skew",
+          "label": "Inclinada"
+        },
+        {
+          "value": "reta",
+          "label": "Reta"
+        },
+        {
+          "value": "ornada",
+          "label": "Ornamentada (filetes + losangos)"
+        },
+        {
+          "value": "pincel",
+          "label": "Pincelada (rasgada)"
+        },
+        {
+          "value": "etiqueta",
+          "label": "Etiqueta [ ... ] (arquivo)"
+        },
+        {
+          "value": "tech",
+          "label": "Tech (canto cortado)"
+        },
+        {
+          "value": "glitch",
+          "label": "Glitch (chromatic)"
+        }
+      ],
+      "default": "auto"
+    },
+    {
+      "id": "moldura",
+      "key": "moldura",
+      "label": "Moldura",
+      "type": "select",
+      "options": [
+        {
+          "value": "dupla",
+          "label": "Dupla"
+        },
+        {
+          "value": "simples",
+          "label": "Simples"
+        },
+        {
+          "value": "nenhuma",
+          "label": "Sem moldura"
+        }
+      ],
+      "default": "dupla"
+    },
+    {
+      "id": "estilo_retrato",
+      "key": "estilo_retrato",
+      "label": "Estilo do retrato",
+      "type": "select",
+      "options": [
+        {
+          "value": "moldura",
+          "label": "Com moldura (quadro)"
+        },
+        {
+          "value": "livre",
+          "label": "Sem moldura (PNG recortado)"
+        }
+      ],
+      "default": "moldura"
+    },
+    {
+      "id": "acabamento_dado",
+      "key": "acabamento_dado",
+      "label": "Acabamento dos dados",
+      "type": "select",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automático (do tema)"
+        },
+        {
+          "value": "gema",
+          "label": "Gema (facetado)"
+        },
+        {
+          "value": "metal",
+          "label": "Metal (polido)"
+        },
+        {
+          "value": "neon",
+          "label": "Neon (brilho)"
+        }
+      ],
+      "default": "auto"
     }
   ],
   "layouts": {
