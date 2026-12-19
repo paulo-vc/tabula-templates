@@ -6344,6 +6344,11 @@ var BAR_COLORS = [
 */
 var FIELD_DISPLAYS = ["marcadores"];
 /**
+* Mostra uma escolha única como dado de passo (`d4`, `d6`, `d8`, `d10`, `d12`…), com selo no
+* formato do dado, botões de passo e rolagem direta. Cada opção precisa do número de faces.
+*/
+var SELECT_DISPLAYS = ["dado"];
+/**
 * O que um número ou recurso recupera num descanso. `amount`: `tudo` (o recurso enche; o
 * número volta ao padrão), `metade` (o recurso ganha metade do máximo, no mínimo 1) ou um
 * passo (ex.: -1 na exaustão). Sem `amount`, `tudo`.
@@ -6394,6 +6399,9 @@ var SelectFieldSchema = object({
 	type: literal("select"),
 	options: array(SelectOptionSchema).min(1).max(LIMITS.selectOptions),
 	multiple: boolean().optional(),
+	display: _enum(SELECT_DISPLAYS).optional(),
+	/** Com `display: "dado"`, ganha botão próprio de rolar e entra nos pedidos do Mestre. */
+	rollsDice: boolean().optional(),
 	default: union([IdSchema, array(IdSchema).max(LIMITS.selectOptions)]).optional()
 });
 /** Expressão de dados, ex.: "1d8+3". A rolagem é implementada numa fase futura. */
@@ -6427,7 +6435,12 @@ var ComputedFieldSchema = object({
 	* Quantos dados do teste rolar: o valor deste outro campo (ex.: o atributo, na Ordem
 	* Paranormal). Fica o maior; com 0 ou menos, rola dois e fica o menor. Sem isso, um dado.
 	*/
-	checkDiceFrom: IdSchema.optional()
+	checkDiceFrom: IdSchema.optional(),
+	/**
+	* Teste com dados de passo: soma 1 dado de cada campo listado (ex.: `["fisico", "luta_dado"]`
+	* → `1d8 + 1d6`) mais o valor calculado, se diferente de 0.
+	*/
+	rollDiceFrom: array(IdSchema).min(1).max(4).optional()
 });
 /** Campos permitidos dentro de itens de lista (sem fórmulas nem listas aninhadas). */
 var ListItemFieldSchema = discriminatedUnion("type", [
@@ -6453,13 +6466,15 @@ var FieldDefSchema = discriminatedUnion("type", [
 		itemFields: array(ListItemFieldSchema).min(1).max(LIMITS.listItemFields),
 		maxItems: number().int().min(1).max(LIMITS.listItems).optional(),
 		/**
-		* Lista de ataques: o campo de número que é o bônus de ataque e, opcional, o de dados que é
-		* o dano. Com isso, cada item ganha "Atacar" (o dado dos testes + o bônus) e "Ataque e dano".
+		* Lista de ataques: `bonus` (número somado ao dado de teste do sistema) e/ou `roll` (expressão
+		* de dados do próprio item, ex.: `1d8+1d6`), além do `damage` opcional. Cada item ganha
+		* "Ataque" e "Ataque + dano".
 		*/
 		attack: object({
-			bonus: IdSchema,
+			bonus: IdSchema.optional(),
+			roll: IdSchema.optional(),
 			damage: IdSchema.optional()
-		}).optional(),
+		}).refine((value) => value.bonus !== void 0 || value.roll !== void 0, { message: "Informe o bônus ou a rolagem de ataque" }).optional(),
 		/**
 		* `cartoes`: cada item é um cartão com os textos longos sempre abertos (habilidades, poderes,
 		* rituais com descrição). Sem isso, o texto longo abre por item e a linha fica curta.
@@ -6517,9 +6532,18 @@ var LayoutNodeSchema = lazy(() => discriminatedUnion("kind", [object({
 	secondary: IdSchema.optional()
 })]));
 var LayoutSchema = array(LayoutNodeSchema).max(LIMITS.layoutNodes);
-/** Estilos de ficha: o visual do tipo de jogo (medieval, terror). */
-var SHEET_STYLES = ["medieval", "sombrio"];
-/** Fonte dos títulos na ficha do sistema: a condensada do app, uma serifada ou de máquina. */
+/**
+* Estilos de ficha: o sigilo (desenho em marca d'água) do tipo de jogo; os painéis são os mesmos
+* para todos. Os nomes guardados são os de antes (`medieval`, `sombrio`) para os sistemas já
+* publicados continuarem valendo.
+*/
+var SHEET_STYLES = [
+	"medieval",
+	"sombrio",
+	"futurista",
+	"desgastado"
+];
+/** Fonte dos títulos na ficha do sistema: a de inscrição do app, uma de livro ou de máquina. */
 var HEADING_FONTS = [
 	"condensada",
 	"serifa",
@@ -6597,6 +6621,8 @@ var SystemTemplateSchema = object({
 	codex: array(CodexPageSchema).max(200).optional(),
 	/** Criaturas prontas do sistema, para o Mestre usar no combate ou copiar para a campanha. */
 	bestiary: BestiarySchema.optional(),
+	/** O autor abriu o bestiário para leitura: os jogadores também o veem. Sem isso, só o Mestre. */
+	bestiaryForPlayers: boolean().optional(),
 	/** Características de uma criatura nova (ex.: "CA", "Deslocamento"); sem isso, as padrão. */
 	creatureStats: array(string().trim().min(1).max(40)).max(16).optional(),
 	fields: array(FieldDefSchema).min(1).max(LIMITS.fields),
@@ -6997,6 +7023,10 @@ function validateFieldDefaults(field, path, issues) {
 		if (integer && !Number.isInteger(value)) issues.push(issue$1("padrao-nao-inteiro", [...path, "default"], "Valor padrão deve ser inteiro"));
 	}
 	if (field.type === "select") {
+		if (field.display === "dado") {
+			if (field.multiple) issues.push(issue$1("dado-de-passo-invalido", [...path, "display"], "Dado de passo não pode permitir várias opções"));
+			if (field.options.find((option) => option.number === void 0 || !Number.isInteger(option.number) || option.number < 2 || option.number > 100)) issues.push(issue$1("dado-de-passo-invalido", [...path, "options"], "Cada opção de dado de passo precisa de um número inteiro de faces (de 2 a 100)"));
+		}
 		const values = field.options.map((option) => option.value);
 		const duplicated = values.find((value, index) => values.indexOf(value) !== index);
 		if (duplicated !== void 0) issues.push(issue$1("opcao-duplicada", [...path, "options"], `Opção repetida: "${duplicated}"`));
@@ -7070,12 +7100,18 @@ function compileTemplate(template) {
 			], issues);
 			if (field.attack) {
 				const typeOf = (id) => field.itemFields.find((item) => item.id === id)?.type;
-				if (typeOf(field.attack.bonus) !== "number") issues.push(issue$1("ataque-invalido", [
+				if (field.attack.bonus !== void 0 && typeOf(field.attack.bonus) !== "number") issues.push(issue$1("ataque-invalido", [
 					"fields",
 					index,
 					"attack",
 					"bonus"
 				], "O bônus de ataque precisa ser um campo de número do item"));
+				if (field.attack.roll !== void 0 && typeOf(field.attack.roll) !== "dice") issues.push(issue$1("ataque-invalido", [
+					"fields",
+					index,
+					"attack",
+					"roll"
+				], "A rolagem de ataque precisa ser um campo de dados do item"));
 				if (field.attack.damage !== void 0 && typeOf(field.attack.damage) !== "dice") issues.push(issue$1("ataque-invalido", [
 					"fields",
 					index,
@@ -7094,13 +7130,28 @@ function compileTemplate(template) {
 	const fieldsById = new Map(fields.map((field) => [field.id, field]));
 	const fieldsByKey = new Map(fields.map((field) => [field.key, field]));
 	fields.forEach((field, index) => {
-		if (field.type !== "computed" || field.checkDiceFrom === void 0) return;
-		const source = fieldsById.get(field.checkDiceFrom);
-		if (!source || source.id === field.id || source.type !== "number" && source.type !== "computed") issues.push(issue$1("dados-invalidos", [
+		if (field.type !== "computed") return;
+		if (field.checkDiceFrom !== void 0 && field.rollDiceFrom !== void 0) issues.push(issue$1("dados-invalidos", [
 			"fields",
 			index,
-			"checkDiceFrom"
-		], "Os dados do teste precisam vir de outro campo de número ou calculado"));
+			"rollDiceFrom"
+		], "Não é possível combinar checkDiceFrom e rollDiceFrom no mesmo campo"));
+		if (field.checkDiceFrom !== void 0) {
+			const source = fieldsById.get(field.checkDiceFrom);
+			if (!source || source.id === field.id || source.type !== "number" && source.type !== "computed") issues.push(issue$1("dados-invalidos", [
+				"fields",
+				index,
+				"checkDiceFrom"
+			], "Os dados do teste precisam vir de outro campo de número ou calculado"));
+		}
+		if (field.rollDiceFrom !== void 0) for (const sourceId of field.rollDiceFrom) {
+			const source = fieldsById.get(sourceId);
+			if (!(source !== void 0 && source.id !== field.id && (source.type === "number" || source.type === "computed" || source.type === "select" && !source.multiple))) issues.push(issue$1("dados-invalidos", [
+				"fields",
+				index,
+				"rollDiceFrom"
+			], `Os dados de passo precisam vir de campos de escolha única, número ou calculado (inválido: "${sourceId}")`));
+		}
 	});
 	fields.forEach((field, index) => {
 		const when = field.visibleWhen;
@@ -7192,7 +7243,7 @@ function compileTemplate(template) {
 	}
 	if (template.initiative !== void 0) {
 		const field = fieldsById.get(template.initiative);
-		if (!field || field.type !== "number" && field.type !== "computed") issues.push(issue$1("iniciativa-invalida", ["initiative"], "A iniciativa precisa ser um campo de número ou calculado"));
+		if (!(field !== void 0 && (field.type === "number" || field.type === "computed" || field.type === "select" && field.display === "dado"))) issues.push(issue$1("iniciativa-invalida", ["initiative"], "A iniciativa precisa ser um campo de número, calculado ou dado de passo"));
 	}
 	validateCodexAndBestiary(template, issues);
 	const fieldIds = new Set(fieldsById.keys());
@@ -7298,6 +7349,73 @@ var BonusSchema = object({
 		value: number().int().min(-999).max(999)
 	})).min(1).max(10)
 });
+//#endregion
+//#region ../../packages/domain/src/story/schema.ts
+/** Tamanho máximo do texto de uma nota. */
+var STORY_BODY_LIMIT = 2e4;
+/** Até onde um cartão pode ir no canvas, para cada lado do centro. */
+var STORY_CANVAS_REACH = 2e4;
+/** O lugar de uma nota numa lista: uma coluna do quadro ou um capítulo. */
+var SlotSchema = object({
+	column: IdSchema,
+	order: number().int().nonnegative()
+});
+var CoordinateSchema = number().int().min(-2e4).max(STORY_CANVAS_REACH);
+/** Fio que liga o cartão de uma nota ao de outra no canvas. Guardado na nota de onde ele sai. */
+var StoryThreadSchema = object({
+	to: IdSchema,
+	/** O que liga as duas (ex.: "irmãos", "mentiu para"). */
+	label: string().trim().min(1).max(60).optional()
+});
+object({
+	id: IdSchema,
+	title: LabelSchema,
+	/** Agrupa as notas na lista (ex.: "Cena", "Pessoa"). */
+	category: string().trim().max(40).optional(),
+	body: string().max(STORY_BODY_LIMIT),
+	place: SlotSchema.optional(),
+	/** O capítulo (`column`) e a posição nele. */
+	chapter: SlotSchema.optional(),
+	/** Canto superior esquerdo do cartão no canvas. */
+	spot: object({
+		x: CoordinateSchema,
+		y: CoordinateSchema
+	}).optional(),
+	threads: array(StoryThreadSchema).max(50).optional(),
+	/** Imagem da galeria da campanha que ilustra o cartão. */
+	image: IdSchema.optional(),
+	createdAt: TimestampSchema,
+	updatedAt: TimestampSchema
+});
+object({
+	columns: array(object({
+		id: IdSchema,
+		name: string().trim().min(1).max(40)
+	})).min(1).max(12),
+	chapters: array(object({
+		id: IdSchema,
+		name: string().trim().min(1).max(100)
+	})).max(100).default([])
+});
+//#endregion
+//#region ../../packages/domain/src/sheet/notes.ts
+/**
+* Anotação da ficha, de quem joga: uma pista, uma pessoa, um lugar. Começa privada; só com
+* `shared` ela vai para o Mestre.
+*
+* Tem os campos de uma nota da história, para usar a mesma busca, as mesmas ligações
+* (`[[Título]]`) e o mesmo editor.
+*/
+var SheetNoteSchema = object({
+	id: IdSchema,
+	title: LabelSchema,
+	category: string().trim().max(40).optional(),
+	body: string().max(STORY_BODY_LIMIT),
+	/** O Mestre vê. */
+	shared: boolean(),
+	createdAt: TimestampSchema,
+	updatedAt: TimestampSchema
+});
 /** Retrato do personagem, embutido na ficha. */
 var PortraitSchema = embeddedImageSchema({
 	maxChars: 12e4,
@@ -7337,6 +7455,8 @@ var CharacterSheetSchema = object({
 	portrait: PortraitSchema.optional(),
 	/** Bônus de itens, maldições e bênçãos (ver `BonusSchema`). */
 	bonuses: array(BonusSchema).max(50).optional(),
+	/** Anotações de quem joga. Só as mostradas ao Mestre saem do aparelho na sessão. */
+	notes: array(SheetNoteSchema).max(300).optional(),
 	/** Valores indexados pelo ID estável do campo. Campos calculados nunca aparecem aqui. */
 	values: record(IdSchema, FieldValueSchema),
 	/**
@@ -7400,7 +7520,8 @@ object({
 	createdAt: TimestampSchema,
 	updatedAt: TimestampSchema
 });
-object({
+/** Dados do convite, codificados no link. Contém só o necessário para entrar na sala. */
+var CampaignInviteSchema = object({
 	v: literal(1),
 	campaignId: IdSchema,
 	name: LabelSchema,
@@ -7411,6 +7532,92 @@ object({
 	templateRef: TemplateRefSchema,
 	templateName: LabelSchema,
 	secret: CampaignSecretSchema
+});
+//#endregion
+//#region ../../packages/domain/src/friends/schema.ts
+/** Código de amigo: 20 letras e números em grupos de 4, como o convite curto. */
+var FriendCodeSchema = string().regex(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){4}$/);
+/** Chave de 32 bytes em base64url. */
+var KeySchema32 = string().regex(/^[A-Za-z0-9_-]{43}$/);
+/** Onde ler a presença de um amigo: quem a assina e a chave que a abre. */
+var PresenceKeySchema = object({
+	author: string().regex(/^[0-9a-f]{64}$/),
+	key: KeySchema32
+});
+/** A mesa em que a pessoa está: um resumo do ID da campanha (não dá acesso a ela) e o nome. */
+var FriendTableSchema = object({
+	id: string().regex(/^[A-Za-z0-9_-]{22}$/),
+	name: LabelSchema,
+	/** Quantos jogadores estão na mesa (só o Mestre informa). */
+	players: number().int().min(0).max(100).optional()
+});
+var PresenceSchema = object({
+	at: TimestampSchema,
+	online: boolean(),
+	table: FriendTableSchema.optional()
+});
+var FriendInviteSchema = object({
+	id: IdSchema,
+	at: TimestampSchema,
+	invite: CampaignInviteSchema
+});
+object({
+	code: FriendCodeSchema,
+	status: _enum([
+		"enviado",
+		"recebido",
+		"amigo",
+		"bloqueado"
+	]),
+	/** Pedido enviado: ainda não se sabe o nome. */
+	name: LabelSchema.optional(),
+	/** Como este aparelho chama a pessoa. Ela não fica sabendo. */
+	nickname: LabelSchema.optional(),
+	/** Quando o pedido foi feito ou a amizade começou. */
+	since: TimestampSchema,
+	/** O pedido que deu origem. */
+	requestId: IdSchema,
+	/** Identifica esta amizade: bilhetes de uma anterior, desfeita, não valem. */
+	bond: IdSchema.optional(),
+	/** Chave pública da pessoa (Ed25519). */
+	key: KeySchema32.optional(),
+	/** Já chegou um bilhete dela: sabe que o pedido foi aceito. */
+	confirmed: boolean().optional(),
+	/** Hora do último pedido ou aceite dela (um mais antigo, de um relay atrasado, não vale). */
+	heardAt: TimestampSchema.optional(),
+	/** Hora do último bilhete recebido (um mais antigo não volta a valer). */
+	letterAt: TimestampSchema.optional(),
+	/** Hora do último bilhete mandado. */
+	sentAt: TimestampSchema.optional(),
+	presenceKey: PresenceKeySchema.optional(),
+	presence: PresenceSchema.optional(),
+	/** Convite que ela mandou. `answered`: "Agora não" ou já entrou. */
+	received: FriendInviteSchema.extend({ answered: boolean().optional() }).optional(),
+	/** Convite mandado a ela. */
+	sent: FriendInviteSchema.optional()
+});
+/** Uma mensagem já cifrada e assinada que ainda não saiu (sem internet). */
+var OutboxPostSchema = object({
+	id: string(),
+	pubkey: string(),
+	created_at: number(),
+	kind: number(),
+	tags: array(array(string())),
+	content: string(),
+	sig: string()
+});
+object({
+	publicKey: KeySchema32,
+	secretKey: KeySchema32,
+	presence: object({
+		secret: KeySchema32,
+		key: KeySchema32
+	}),
+	/** O nome que os amigos têm: se mudar, eles recebem o novo. */
+	name: LabelSchema,
+	/** Pedidos já respondidos (a caixa do relay ainda os tem). */
+	handled: array(IdSchema),
+	outbox: array(OutboxPostSchema)
 });
 //#endregion
 //#region ../../packages/domain/src/export/envelope.ts
@@ -7634,7 +7841,14 @@ object({
 	* Acabamento dos dados 3D de quem rolou (`DICE_FINISHES`). Texto livre de propósito: um
 	* acabamento novo, de uma versão mais nova, não recusa a rolagem; aqui ele vira liso.
 	*/
-	diceFinish: string().regex(/^[a-z]{1,20}$/).optional()
+	diceFinish: string().regex(/^[a-z]{1,20}$/).optional(),
+	/** O pedido do Mestre que esta rolagem responde ("Furtividade, todos"). */
+	requestId: IdSchema.optional(),
+	/**
+	* Rolagem lacrada: ficou escondida da mesa até o Mestre revelar, e o resultado foi conferido
+	* com o lacre. No aparelho de quem rolou, `lacrada` enquanto o Mestre não revela.
+	*/
+	sealed: _enum(["lacrada", "revelada"]).optional()
 });
 /** Confere que o resultado é a soma dos dados declarados (e só deles). */
 function isConsistent(result) {
@@ -7668,6 +7882,30 @@ function isConsistent(result) {
 	});
 	return total === result.total && printDice(expression) === result.expression;
 }
+object({
+	id: IdSchema,
+	at: number().int().nonnegative(),
+	/** O teste, como aparece para a mesa: "Furtividade". */
+	label: string().min(1).max(120),
+	/** Campo do sistema que o jogador rola (o teste da ficha dele). */
+	fieldId: IdSchema.optional(),
+	/** Lacrada: cada um vê só o próprio resultado até o Mestre revelar. */
+	sealed: boolean(),
+	/** Quem rola (IDs dos jogadores). */
+	to: array(IdSchema).min(1).max(LIMITS.members)
+});
+object({
+	/** O mesmo ID da rolagem que vai aparecer no registro depois da revelação. */
+	id: IdSchema,
+	at: number().int().nonnegative(),
+	authorId: IdSchema,
+	authorName: LabelSchema,
+	label: string().max(120),
+	/** O pedido do Mestre que esta rolagem responde, se for o caso. */
+	requestId: IdSchema.optional(),
+	/** SHA-256, em hexadecimal. */
+	commitment: string().regex(/^[0-9a-f]{64}$/)
+});
 var EffectSchema = string().trim().min(1).max(40);
 var ROUND_MAX = 9999;
 var CombatantSchema = object({
@@ -7729,6 +7967,80 @@ object({
 	createdAt: TimestampSchema,
 	updatedAt: TimestampSchema
 });
+var DocumentTemplateSchema = _enum([
+	"pergaminho",
+	"carta",
+	"jornal",
+	"policial",
+	"email",
+	"celular"
+]);
+/** Tamanho máximo do texto de um documento (cabe com folga numa mensagem da sessão). */
+var DOCUMENT_BODY_LIMIT = 2e4;
+/** Quantas letras cabem em cada detalhe do documento. */
+var DOCUMENT_META_LIMITS = {
+	publication: 80,
+	date: 80,
+	stamp: 30,
+	from: 100,
+	to: 100,
+	caseNumber: 60
+};
+/**
+* Os detalhes de cada modelo (o nome do jornal, o carimbo, quem assina). Ficam guardados ao
+* trocar de modelo; um que ficou vazio não aparece no documento.
+*/
+var DocumentMetaSchema = object({
+	/** Nome do jornal. */
+	publication: string().trim().max(DOCUMENT_META_LIMITS.publication).optional(),
+	/** Data, edição ou hora. */
+	date: string().trim().max(DOCUMENT_META_LIMITS.date).optional(),
+	/** Carimbo da ficha policial. */
+	stamp: string().trim().max(DOCUMENT_META_LIMITS.stamp).optional(),
+	/** Quem assina, manda ou responde pelo documento. */
+	from: string().trim().max(DOCUMENT_META_LIMITS.from).optional(),
+	/** Para quem é. */
+	to: string().trim().max(DOCUMENT_META_LIMITS.to).optional(),
+	/** Número do caso, na ficha policial. */
+	caseNumber: string().trim().max(DOCUMENT_META_LIMITS.caseNumber).optional()
+});
+/** O que se escreve num documento. */
+var DocumentContentSchema = object({
+	template: DocumentTemplateSchema,
+	title: LabelSchema,
+	body: string().max(DOCUMENT_BODY_LIMIT),
+	meta: DocumentMetaSchema.optional()
+});
+/**
+* O que viaja pela sessão ao vivo quando o Mestre manda um documento: só texto e modelo
+* (leve, sem imagem) e sem a lista de quem mais recebeu.
+*/
+var SharedDocumentSchema = DocumentContentSchema.extend({
+	id: IdSchema,
+	createdAt: TimestampSchema,
+	updatedAt: TimestampSchema
+});
+/**
+* Quem pode ver um documento do Mestre:
+* - `'ninguem'`: rascunho guardado só no aparelho do Mestre;
+* - `'todos'`: toda a mesa;
+* - `string[]`: apenas os jogadores cujos IDs estão na lista.
+*/
+var DocumentAudienceSchema = union([
+	literal("ninguem"),
+	literal("todos"),
+	array(IdSchema).max(64)
+]);
+SharedDocumentSchema.extend({
+	origin: _enum(["mestre", "recebido"]),
+	audience: DocumentAudienceSchema.optional(),
+	sentAt: TimestampSchema.optional(),
+	/**
+	* Como estava ao ser mandado, que é o que os jogadores veem. O Mestre continua escrevendo sem
+	* que eles acompanhem; mandar de novo troca esta versão.
+	*/
+	sent: DocumentContentSchema.optional()
+});
 object({
 	id: IdSchema,
 	at: TimestampSchema,
@@ -7769,6 +8081,8 @@ object({
 	dice3d: boolean().optional(),
 	/** Os dados 3D giram ao cair (ligado quando nunca escolhido); desligado, aparecem parados. */
 	diceMotion: boolean().optional(),
+	/** Jogar com a mão: os dados da ficha esperam a pessoa arremessar (desligado quando nunca escolhido). */
+	diceByHand: boolean().optional(),
 	/** Cor dos dados 3D neste aparelho (#rrggbb). */
 	diceColor: string().regex(/^#[0-9a-f]{6}$/i).optional(),
 	/** Acabamento dos dados 3D neste aparelho (liso quando nunca escolhido). */
@@ -10105,12 +10419,11 @@ var lendas_d20_orc_default = {
 */
 var BUILTIN_TEMPLATES = [{
 	id: "dnd5e-srd",
-	version: "1.12.0",
+	version: "1.15.0",
 	name: "D&D 5ª Edição (SRD 5.1)",
 	description: "Ficha para personagens de D&D 5ª edição, com opção para as regras de 2024 (5.5): maestria de armas, talento de origem e a Exaustão nova. This work includes material taken from the System Reference Document 5.1 (\"SRD 5.1\") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Termos traduzidos para o português e organizados como ficha pelo projeto Tabularium. This work includes material from the System Reference Document 5.2 (\"SRD 5.2\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.",
 	author: "Tabularium",
-	accent: "violeta",
-	headingFont: "serifa",
+	accent: "ambar",
 	style: "medieval",
 	license: "CC-BY-4.0",
 	language: "pt-BR",
@@ -12407,6 +12720,19 @@ var BUILTIN_TEMPLATES = [{
 			},
 			{
 				"kind": "section",
+				"title": "Ataques",
+				"tab": "Combate",
+				"columns": 1,
+				"children": [{
+					"kind": "field",
+					"fieldId": "ataques"
+				}, {
+					"kind": "field",
+					"fieldId": "maestrias"
+				}]
+			},
+			{
+				"kind": "section",
 				"title": "Combate",
 				"columns": 4,
 				"children": [
@@ -12464,20 +12790,7 @@ var BUILTIN_TEMPLATES = [{
 						"kind": "field",
 						"fieldId": "exaustao_penalidade"
 					}
-				],
-				"tab": "Combate"
-			},
-			{
-				"kind": "section",
-				"title": "Ataques",
-				"columns": 1,
-				"children": [{
-					"kind": "field",
-					"fieldId": "ataques"
-				}, {
-					"kind": "field",
-					"fieldId": "maestrias"
-				}]
+				]
 			},
 			{
 				"kind": "section",
@@ -12696,6 +13009,7 @@ var BUILTIN_TEMPLATES = [{
 			"hp",
 			"ca_total",
 			"iniciativa",
+			"bonus_prof",
 			"deslocamento",
 			"percepcao_passiva",
 			"cd_magia",
@@ -12703,11 +13017,7 @@ var BUILTIN_TEMPLATES = [{
 			"exaustao",
 			"inspiracao"
 		],
-		"side": [
-			"Atributos",
-			"Testes de resistência",
-			"Geral"
-		]
+		"side": ["Atributos"]
 	}
 }].map((json) => SystemTemplateSchema.parse(json));
 [lendas_d20_orc_default].map((json) => ({
