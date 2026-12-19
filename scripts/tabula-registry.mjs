@@ -7419,7 +7419,7 @@ var SheetNoteSchema = object({
 /** Retrato do personagem, embutido na ficha. */
 var PortraitSchema = embeddedImageSchema({
 	maxChars: 12e4,
-	maxSide: 384
+	maxSide: 768
 });
 //#endregion
 //#region ../../packages/domain/src/sheet/schema.ts
