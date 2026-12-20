@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "updatedAt": "2026-11-14T13:45:22.000Z",
+  "updatedAt": "2026-12-19T22:30:00.000Z",
   "templates": [
     {
       "id": "chamado-cthulhu-7e-fan",
@@ -170,6 +170,54 @@
       ]
     },
     {
+      "id": "one-piece-op-rpg-fan",
+      "name": "One Piece (OP RPG)",
+      "description": "Ficha de pirata para o OP RPG, sistema d20 criado por fãs: habilidades, perícias, estilos de combate, técnicas, Akuma no Mi, Haki, profissão e equipamentos, com as contas feitas pela ficha. Não traz o texto do livro: é preciso ter o Livro do Jogador. Material de fã, sem vínculo com os autores do OP RPG nem com os detentores dos direitos de One Piece.",
+      "author": "Tabularium",
+      "license": "Fan-made (não oficial)",
+      "language": "pt-BR",
+      "tags": [
+        "d20",
+        "piratas",
+        "aventura",
+        "anime"
+      ],
+      "owner": "paulo-vc",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "sha256": "3620ec3acb0c88018f87914f77fc124c150cc789a7ac1c4ca29455024d5beaf2",
+          "size": 44967,
+          "publishedAt": "2026-12-19T22:30:00.000Z",
+          "minAppVersion": "1.3.0"
+        }
+      ]
+    },
+    {
+      "id": "ordem-paranormal-2-mysterium",
+      "name": "Ordem Paranormal 2 - Mysterium",
+      "description": "Ficha de agente para Ordem Paranormal 2 - Mysterium (suplemento criado por fã): atributos em dados de passo (Físico, Mente e Emoção de d4 a d12), perícias somando Atributo + Perícia (DT padrão 7), orçamento de PV/PD e passos de perícia calculados automaticamente, perfis (Executor, Analista e Vigilante), Armadura (RD), Ascensão Cósmica (AC %), habilidades, rituais e itens anômalos, relações e vínculos. Inclui códice de referência e bestiário. Suplemento não oficial feito por fãs, sem vínculo com os detentores dos direitos.",
+      "author": "Tabularium",
+      "license": "Fan-made (não oficial)",
+      "language": "pt-BR",
+      "tags": [
+        "horror",
+        "investigação",
+        "paranormal",
+        "mysterium"
+      ],
+      "owner": "paulo-vc",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "sha256": "689b16d7aa6f5f1b0192132dc9789fdcc828988e00f87e73c91374062ced28e4",
+          "size": 69964,
+          "publishedAt": "2026-12-19T15:06:00.000Z",
+          "minAppVersion": "1.3.0"
+        }
+      ]
+    },
+    {
       "id": "ordem-paranormal-fan",
       "name": "Ordem Paranormal (fã)",
       "description": "Ficha de agente para Ordem Paranormal RPG: NEX, atributos de 0 a 5, PV/PE/Sanidade calculados pela classe, perícias com grau de treinamento (os testes rolam tantos d20 quanto o atributo e ficam com o maior), rituais e inventário. Inclui o suplemento Sobrevivendo ao Horror: classe Sobrevivente (estágios) e a regra opcional de Pontos de Determinação. Ficha não oficial feita por fãs, sem vínculo com os detentores dos direitos. Use com o livro de regras.",
@@ -223,6 +271,13 @@
           "sha256": "26b8bacb7da99132300bc6edc3d8035281abd29995596beb85ff4355107fffb4",
           "size": 65197,
           "publishedAt": "2026-11-14T13:45:22.000Z",
+          "minAppVersion": "0.2.0"
+        },
+        {
+          "version": "1.6.1",
+          "sha256": "98ba283c6c76b8385e8cbbf0b149610c20fc9d5874edb2b756e7239de49058f6",
+          "size": 65169,
+          "publishedAt": "2026-12-17T17:57:16.981Z",
           "minAppVersion": "0.2.0"
         }
       ]
